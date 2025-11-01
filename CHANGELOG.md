@@ -1,5 +1,11 @@
 # unifiedmphelper changelog
 
+## 1.2.0 - 2025-11-01
+
+## Changed
+
+- Big refactoring into a more modular design
+
 ## 1.1.0 - 2025-04-05
 
 ### Changed

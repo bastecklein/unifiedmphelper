@@ -1,0 +1,20 @@
+export const CONFIG = {
+    SECOND: 1000,
+    MINUTE: 60000,
+    USE_ICE_SERVERS: [
+        {urls: "stun:stun.l.google.com:19302"},
+        {urls: "stun:stun.stunprotocol.org:3478"},
+        {urls: "stun:stun1.l.google.com:19302"},
+        {urls: "stun:stun2.l.google.com:19302"},
+        {urls: "stun:stun3.l.google.com:19302"},
+        {urls: "stun:stun4.l.google.com:19302"}
+    ],
+    MESSAGE_TYPES: {
+        STRING: 0,
+        OBJECT: 1,
+        ARRAY_BUFFER: 2
+    },
+    QUEUE_THRESH: 2024,
+    DEF_PING_INTERVAL: 5000,
+    RTC_CHUNK_SIZE: 16000
+};

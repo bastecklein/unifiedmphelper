@@ -1,6 +1,6 @@
 {
     "name": "unifiedmphelper",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Library for facilitating cross platform p2p multiplayer gaming.",
     "keywords": ["networking", "library", "ape apps"],
     "homepage": "https://www.ape-apps.com",
@@ -25,7 +25,11 @@
     "config": {},
     "dependencies": {
         "common-helpers": "git+ssh://git@github.com:bastecklein/common-helpers.git#main",
-        "socket.io-client": "*"
+        "socket.io-client": "*",
+        "@eslint/css": "*",
+        "@eslint/js": "*",
+        "@eslint/json": "*",
+        "eslint": "*"
     },
     "devDependencies": {},
     "private": false,
