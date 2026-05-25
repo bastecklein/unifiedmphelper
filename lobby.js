@@ -100,17 +100,12 @@ function refreshLobby(lobby, withReping = false) {
             const scanId = guid();
             const onConnectedName = "onWAClanScanDone" + scanId;
             
-            const callback = function(ips) {
-
-                if(ips && ips.length > 0) {
-                    for(let i = 0; i < ips.length; i++) {
-                        const ip = ips[i];
-                    }
-                }
-
+            const callback = function() {
                 if(wacUtils.removeCustomListener) {
                     wacUtils.removeCustomListener(onConnectedName);
                 }
+
+                delete lanScanCallbacks[scanId];
             };
 
             lanScanCallbacks[scanId] = callback;
@@ -136,7 +131,9 @@ function refreshLobby(lobby, withReping = false) {
     }
 
     if(withReping) {
-        setTimeout(lobby.refresh, 6000);
+        setTimeout(function() {
+            lobby.refresh(true);
+        }, 6000);
     }
     
 }
@@ -237,10 +234,20 @@ function bootUpLobby(lobby) {
         return;
     }
 
+    if(lobby.gameTimeoutChecker) {
+        clearInterval(lobby.gameTimeoutChecker);
+        lobby.gameTimeoutChecker = null;
+    }
+
+    if(lobby.socket) {
+        lobby.socket.removeAllListeners();
+        lobby.socket.close();
+        lobby.socket = null;
+    }
+
     if(lobby.signalingServer) {
         lobby.socket = io(lobby.signalingServer, {
-            secure: true,
-            rejectUnauthorized: false
+            secure: true
         });
     
         lobby.socket.on("connect",function() {
@@ -290,7 +297,10 @@ function onSignalSocketConnect(lobby) {
     lobby.connected = true;
 
     lobby.socket.emit("joinroom", lobby.name);
-    lobby.listener("connected", lobby);
+
+    if(lobby.listener) {
+        lobby.listener("connected", lobby);
+    }
 
     setTimeout(function() {
         postLobbyMessage(lobby, {
@@ -308,6 +318,10 @@ function onSignalSocketMessage(lobby, message) {
             lobby.socket.close();
         }
 
+        return;
+    }
+
+    if(!message || typeof message !== "object") {
         return;
     }
 
@@ -455,11 +469,13 @@ function onWasPongged(lobby, serverId) {
 
         server.pingRate = Math.round((now - server.pingTime) / 2);
 
-        if(lobby.listener("gameUpdated", {
-            server: server.reportedData,
-            pingTime: server.pingTime,
-            pingRate: server.pingRate
-        }));
+        if(lobby.listener) {
+            lobby.listener("gameUpdated", {
+                server: server.reportedData,
+                pingTime: server.pingTime,
+                pingRate: server.pingRate
+            });
+        }
     }
 }
 
@@ -519,13 +535,17 @@ async function beginPeerConnection(lobby, serverId, remoteClient) {
 
     client.onconnectionstatechange = function() {
         if(client.connectionState == "disconnected") {
-            server.listener("clientDisconnected", remoteClient);
+            if(server.listener) {
+                server.listener("clientDisconnected", remoteClient);
+            }
+
             shutDownRemoteClient(client);
             delete server.clients[remoteClient];
         }
     };
 
     const dataChannel = client.createDataChannel("serverChannel");
+    dataChannel.binaryType = "arraybuffer";
     dataChannel.bufferedAmountLowThreshold = 1024;
 
     dataChannel.onbufferedamountlow = function() {
@@ -583,7 +603,9 @@ async function onRTCOffer(lobby, serverId, offer) {
         }
 
         if(client.connectionState == "disconnected") {
-            server.listener("serverDisconnected");
+            if(server.listener) {
+                server.listener("serverDisconnected");
+            }
         }
     };
 
@@ -605,6 +627,7 @@ async function onRTCOffer(lobby, serverId, offer) {
 
         if(dataChannel) {
 
+            dataChannel.binaryType = "arraybuffer";
             dataChannel.bufferedAmountLowThreshold = 1024;
 
             dataChannel.onbufferedamountlow = function() {
@@ -700,8 +723,26 @@ async function onClientIce(lobby, serverId, remoteClient, ice) {
     }
 }
 
-function onMessageFromRtc(server, from, chunk) {
-    if (!(chunk instanceof ArrayBuffer)) {
+async function normalizeRtcChunk(chunk) {
+    if(chunk instanceof ArrayBuffer) {
+        return chunk;
+    }
+
+    if(typeof Blob !== "undefined" && chunk instanceof Blob) {
+        return await chunk.arrayBuffer();
+    }
+
+    if(ArrayBuffer.isView(chunk)) {
+        return chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength);
+    }
+
+    return null;
+}
+
+async function onMessageFromRtc(server, from, chunk) {
+    const normalizedChunk = await normalizeRtcChunk(chunk);
+
+    if(!(normalizedChunk instanceof ArrayBuffer)) {
         console.warn("Received data is not an ArrayBuffer. Ignoring:", chunk);
         return;
     }
@@ -719,15 +760,15 @@ function onMessageFromRtc(server, from, chunk) {
 
     // If this is the first chunk, extract type and total length.
     if (senderBuffer.totalLength === null) {
-        const view = new DataView(chunk);
+        const view = new DataView(normalizedChunk);
         senderBuffer.type = view.getUint8(0); // 0 for JSON/string, 1 for ArrayBuffer
         senderBuffer.totalLength = view.getUint32(1);
         // Add payload starting from byte 5.
-        senderBuffer.buffer.push(chunk.slice(5));
-        senderBuffer.currentLength += chunk.byteLength - 5;
+        senderBuffer.buffer.push(normalizedChunk.slice(5));
+        senderBuffer.currentLength += normalizedChunk.byteLength - 5;
     } else {
-        senderBuffer.buffer.push(chunk);
-        senderBuffer.currentLength += chunk.byteLength;
+        senderBuffer.buffer.push(normalizedChunk);
+        senderBuffer.currentLength += normalizedChunk.byteLength;
     }
 
     // Reassemble if we've received enough data.
@@ -768,7 +809,10 @@ function onMessageFromRtc(server, from, chunk) {
 function handleDecodedMessage(server, from, message) {
     if(server.isLocal) {
         if(message == "rj") {
-            server.listener("joinRequest", from);
+            if(server.listener) {
+                server.listener("joinRequest", from);
+            }
+
             return;
         }
 
@@ -778,7 +822,10 @@ function handleDecodedMessage(server, from, message) {
             if(client) {
                 shutDownRemoteClient(client.rtc);
                 delete server.clients[from];
-                server.listener("clientDisconnected", from);
+
+                if(server.listener) {
+                    server.listener("clientDisconnected", from);
+                }
             }
 
             return;
@@ -793,10 +840,12 @@ function handleDecodedMessage(server, from, message) {
                 client.curPing = now - client.lastPing;
                 client.missedPings = 0;
 
-                server.listener("clientPingUpdate", {
-                    c: from, 
-                    p: client.curPing
-                });
+                if(server.listener) {
+                    server.listener("clientPingUpdate", {
+                        c: from, 
+                        p: client.curPing
+                    });
+                }
             }
 
             return;
@@ -804,7 +853,11 @@ function handleDecodedMessage(server, from, message) {
     } else {
         if(message == "aj") {
             server.status = "idle";
-            server.listener("joinApproved", from);
+
+            if(server.listener) {
+                server.listener("joinApproved", from);
+            }
+
             return;
         }
 
@@ -814,9 +867,11 @@ function handleDecodedMessage(server, from, message) {
         }
     }
 
-    server.listener("message", {
-        gameId: server.id, 
-        remoteId: from, 
-        message: message
-    });
+    if(server.listener) {
+        server.listener("message", {
+            gameId: server.id, 
+            remoteId: from, 
+            message: message
+        });
+    }
 }

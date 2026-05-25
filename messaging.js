@@ -13,8 +13,7 @@ export function sendMessage(server, message, to = null) {
         return;
     }
 
-    let sendData = null;
-    let chunks = [];
+    let chunks;
     let useStrType = MESSAGE_TYPES.STRING;
 
     if(!message) {
@@ -38,8 +37,7 @@ export function sendMessage(server, message, to = null) {
     }
 
     try {
-        sendData = message;
-        chunks = chunkArrayBuffer(sendData, RTC_CHUNK_SIZE);
+        chunks = chunkArrayBuffer(message, RTC_CHUNK_SIZE);
     } catch(ex) {
         console.error(ex);
         return;

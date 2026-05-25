@@ -86,13 +86,13 @@ function bootUpLANServer(server, port) {
                 if(data && data.type == "message") {
                     const from = data.client || null;
                     const to = data.server || null;
-                    const data = data.data || null;
+                    const payload = data.data || null;
 
                     if(to != server.tcpSocketId) {
                         return;
                     }
 
-                    if(!from || !data) {
+                    if(!from || !payload) {
                         return;
                     }
 
@@ -185,10 +185,12 @@ function pingAll(server) {
         }
 
         if(client.missedPings >= 10) {
-            server.listener("clientPingTimeout", {
-                c: clientId,
-                l: client.lastPing
-            });
+            if(server.listener) {
+                server.listener("clientPingTimeout", {
+                    c: clientId,
+                    l: client.lastPing
+                });
+            }
 
             killList.push(clientId);
 

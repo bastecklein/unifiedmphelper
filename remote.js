@@ -54,7 +54,7 @@ export class RemoteServer {
 
 function pingServer(server) {
 
-    if(!server) {
+    if(!server || !server.active || !server.lobby) {
         return;
     }
 
@@ -76,7 +76,7 @@ function pingServer(server) {
 
 function connectToServer(server, listener) {
         
-    if(!server) {
+    if(!server || !server.active || !server.lobby) {
         return;
     }
 

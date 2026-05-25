@@ -6,11 +6,13 @@ import { defineConfig } from "eslint/config";
 
 
 export default defineConfig([
+    { ignores: ["package-lock.json"] },
     { files: ["**/*.{js,mjs,cjs}"], plugins: { js }, extends: ["js/recommended"] },
     { files: ["**/*.{js,mjs,cjs}"], languageOptions: { globals: globals.browser } },
     { files: ["**/*.json"], plugins: { json }, language: "json/json", extends: ["json/recommended"] },
     { files: ["**/*.css"], plugins: { css }, language: "css/css", extends: ["css/recommended"] },
     {
+        files: ["**/*.{js,mjs,cjs}"],
         rules: {
             indent: ["error", 4]
         }
