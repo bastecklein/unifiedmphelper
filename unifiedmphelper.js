@@ -1,5 +1,7 @@
 import commonHelpers from "common-helpers";
 import { GameLobby } from "./lobby.js";
+import { LocalServer } from "./local.js";
+import { RemoteServer } from "./remote.js";
 
 let clientUid = null;
 
@@ -22,5 +24,7 @@ export function getClientId() {
 
 export default {
     GameLobby,
+    LocalServer,
+    RemoteServer,
     getClientId
 };
