@@ -17,6 +17,8 @@ if(typeof localStorage === "undefined") {
 }
 
 export { GameLobby } from "./lobby.js";
+export { LocalServer } from "./local.js";
+export { RemoteServer } from "./remote.js";
 
 export function getClientId() {
     return clientUid;
