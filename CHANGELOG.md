@@ -1,5 +1,23 @@
 # unifiedmphelper changelog
 
+## 1.3.0 - 2026-12-10
+
+### Added
+
+- Optional TURN relay support. `setTurnCredentialUrl(url)` points the library at
+  a credential endpoint (coturn REST-API mode); `getIceServers()` resolves the
+  ICE list asynchronously, caches it for the declared TTL and refreshes before
+  expiry. Any failure falls back to the static STUN list in `config.js`, so
+  enabling TURN cannot break direct connections or multiplayer itself.
+
+### Why
+
+Same-LAN peers can fail to connect when only mDNS-masked host candidates and
+same-NAT `srflx` candidates are available (no multicast DNS resolution, no NAT
+hairpin). TURN is the only universal fallback; without it those players cannot
+join at all. Credentials are short-lived and served over HTTPS so the relay is
+not an open proxy.
+
 ## 1.2.1 - 2026-05-25
 
 ### Changed

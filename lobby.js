@@ -6,10 +6,10 @@ import { processQueueItem } from "./messaging.js";
 import { clearMissedReportTimeout, shutDownRemoteClient, postLobbyMessage } from "./commons.js";
 import { RemoteServer } from "./remote.js";
 import { LocalServer } from "./local.js";
+import { getIceServers } from "./ice.js";
 
 const {
     MINUTE,
-    USE_ICE_SERVERS,
     MESSAGE_TYPES
 } = CONFIG;
 
@@ -491,8 +491,12 @@ async function beginPeerConnection(lobby, serverId, remoteClient) {
         delete server.clients[remoteClient];
     }
 
+    // Resolved before the connection is built: TURN credentials are fetched
+    // (and cached) here, falling back to the static STUN list on any failure.
+    const iceServers = await getIceServers();
+
     const client = new RTCPeerConnection({
-        iceServers: USE_ICE_SERVERS
+        iceServers: iceServers
     });
 
     server.clients[remoteClient] = {
@@ -587,8 +591,11 @@ async function onRTCOffer(lobby, serverId, offer) {
         server.client = null;
     }
 
+    // Same resolution as the host side above: credentials, or STUN only.
+    const iceServers = await getIceServers();
+
     const client = new RTCPeerConnection({
-        iceServers: USE_ICE_SERVERS
+        iceServers: iceServers
     });
 
     server.client = client;
