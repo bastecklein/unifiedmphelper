@@ -36,6 +36,7 @@ export class GameLobby {
         this.name = this.options.name || null;
         this.listener = this.options.listener || null;
         this.signalingServer = this.options.signalingServer || null;
+        this.auth = this.options.auth || null;
         this.port = this.options.port || 0;
 
         if(!wacUtils && !hasiOSHost && !hasAndroidHost) {
@@ -228,6 +229,39 @@ function closeLobby(lobby) {
     lobby.connected = false;
 }
 
+function getSignalingAuth(lobby) {
+    if(lobby && lobby.auth) {
+        return lobby.auth;
+    }
+
+    if(lobby && lobby.options && lobby.options.aal) {
+        const creds = lobby.options.aal.loginCreds;
+        const aalObj = lobby.options.aal;
+
+        if(creds && creds.sida && creds.sidb) {
+            return {
+                sida: creds.sida,
+                sidb: creds.sidb,
+                sidc: creds.sidc || aalObj.apeAccountKey,
+                am: aalObj.apeMarketId
+            };
+        }
+    }
+
+    const active = (typeof globalThis !== "undefined") ? globalThis.__apeAppsAALInstance : null;
+
+    if(active && active.loginCreds && active.loginCreds.sida && active.loginCreds.sidb) {
+        return {
+            sida: active.loginCreds.sida,
+            sidb: active.loginCreds.sidb,
+            sidc: active.loginCreds.sidc || active.apeAccountKey,
+            am: active.apeMarketId
+        };
+    }
+
+    return undefined;
+}
+
 function bootUpLobby(lobby) {
 
     if(lobby.connected) {
@@ -246,9 +280,12 @@ function bootUpLobby(lobby) {
     }
 
     if(lobby.signalingServer) {
-        lobby.socket = io(lobby.signalingServer, {
-            secure: true
-        });
+        const socketOptions = {
+            secure: true,
+            auth: getSignalingAuth(lobby)
+        };
+
+        lobby.socket = io(lobby.signalingServer, socketOptions);
     
         lobby.socket.on("connect",function() {
             onSignalSocketConnect(lobby);

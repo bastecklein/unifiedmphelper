@@ -1,5 +1,12 @@
 # unifiedmphelper changelog
 
+## 1.3.1 - 2026-12-22
+
+### Changed
+
+- Attach the active Ape Apps Library session credentials to signaling Socket.IO handshakes (via `GameLobby` options or the global active AAL instance).
+
+
 ## 1.3.0 - 2026-12-10
 
 ### Added
