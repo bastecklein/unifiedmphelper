@@ -1,5 +1,19 @@
 # unifiedmphelper changelog
 
+## Unreleased
+
+### Added
+
+- Socket.IO/WebSocket server transport for headless Node.js game hosts, exported as `unifiedmphelper/server` (`SocketIOServer`).
+- Client support for Socket.IO servers discovered through the existing lobby (`cap.sio` plus explicit `sio` endpoint metadata) or by direct address (`connectToServerAddress` / `GameLobby.joinServerAddress`).
+- Shared protocol module for chunk reassembly and UMP control messages, reused by WebRTC and Socket.IO transports.
+
+### Changed
+
+- Messaging queue supports both WebRTC data channels and Socket.IO sockets while preserving UMP framing, chunking and queue backpressure.
+- `SocketIOServer` can optionally register in a signaling lobby, respond to lobby pings and advertise game info; lobby registration is not required for LAN/offline servers.
+- `unifiedmphelper` package exports `./server` and keeps other deep import paths available.
+
 ## 1.3.1 - 2026-12-22
 
 ### Changed

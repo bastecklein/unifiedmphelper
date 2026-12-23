@@ -28,5 +28,6 @@ export const CONFIG = {
     },
     QUEUE_THRESH: 2024,
     DEF_PING_INTERVAL: 5000,
-    RTC_CHUNK_SIZE: 16000
+    RTC_CHUNK_SIZE: 16000,
+    SIO_EVENT: "ump"
 };

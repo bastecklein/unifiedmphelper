@@ -1,7 +1,7 @@
 import commonHelpers from "common-helpers";
 import { GameLobby } from "./lobby.js";
 import { LocalServer } from "./local.js";
-import { RemoteServer } from "./remote.js";
+import { RemoteServer, connectToServerAddress } from "./remote.js";
 import { setTurnCredentialUrl, getTurnCredentialUrl, getIceServers, warmIceServers } from "./ice.js";
 
 let clientUid = null;
@@ -19,7 +19,7 @@ if(typeof localStorage === "undefined") {
 
 export { GameLobby } from "./lobby.js";
 export { LocalServer } from "./local.js";
-export { RemoteServer } from "./remote.js";
+export { RemoteServer, connectToServerAddress } from "./remote.js";
 export { setTurnCredentialUrl, getTurnCredentialUrl, getIceServers, warmIceServers };
 
 export function getClientId() {
@@ -30,6 +30,7 @@ export default {
     GameLobby,
     LocalServer,
     RemoteServer,
+    connectToServerAddress,
     getClientId,
     setTurnCredentialUrl,
     getTurnCredentialUrl,

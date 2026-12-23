@@ -11,7 +11,9 @@ import {
     encodeLanSocketPacketBinary,
     isWrapped,
     wrapArrayBufferWithHeader,
-    wrapMessageWithHeader
+    wrapMessageWithHeader,
+    normalizeEndpoints,
+    getSocketIOEndpoints
 } from "../utils.js";
 
 if(typeof globalThis.btoa === "undefined") {
@@ -92,4 +94,16 @@ test("chunkArrayBuffer splits payload into expected chunk sizes", function() {
     assert.deepEqual(Array.from(new Uint8Array(chunks[0])), [1, 2, 3]);
     assert.deepEqual(Array.from(new Uint8Array(chunks[1])), [4, 5, 6]);
     assert.deepEqual(Array.from(new Uint8Array(chunks[2])), [7]);
+});
+
+test("normalizeEndpoints accepts strings and arrays and removes duplicates", function() {
+    assert.deepEqual(normalizeEndpoints(" ws://a.example "), ["ws://a.example"]);
+    assert.deepEqual(normalizeEndpoints(["ws://a.example", " ws://a.example ", "", null, "wss://b.example"]), ["ws://a.example", "wss://b.example"]);
+    assert.deepEqual(normalizeEndpoints(null), []);
+});
+
+test("getSocketIOEndpoints reads sio or ep.sio from gameInfo", function() {
+    assert.deepEqual(getSocketIOEndpoints({ sio: ["wss://a.example"] }), ["wss://a.example"]);
+    assert.deepEqual(getSocketIOEndpoints({ ep: { sio: "wss://b.example" } }), ["wss://b.example"]);
+    assert.deepEqual(getSocketIOEndpoints({}), []);
 });

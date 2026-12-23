@@ -4,7 +4,8 @@ import { bufferReplacer, encodeLanSocketPacketBinary, isWrapped, wrapArrayBuffer
 const {
     QUEUE_THRESH,
     MESSAGE_TYPES,
-    RTC_CHUNK_SIZE
+    RTC_CHUNK_SIZE,
+    SIO_EVENT
 } = CONFIG;
 
 export function sendMessage(server, message, to = null) {
@@ -25,12 +26,12 @@ export function sendMessage(server, message, to = null) {
         message = JSON.stringify(message, bufferReplacer);
         useStrType = MESSAGE_TYPES.OBJECT;
     }
-    
+
     // If string, encode it (will be wrapped with type indicator 0).
     if (typeof message === "string") {
         message = encodeLanSocketPacketBinary(message, useStrType);
     }
-    
+
     // If it's an ArrayBuffer, wrap it if not already wrapped (with type indicator 1).
     if (message instanceof ArrayBuffer && !isWrapped(message)) {
         message = wrapArrayBufferWithHeader(message);
@@ -45,64 +46,94 @@ export function sendMessage(server, message, to = null) {
 
     if(server.isLocal && !to) {
         for(let cid in server.clients) {
-            const client = server.clients[cid];
-            const sendTo = client.dataChannel;
-
-            if(!sendTo) {
-                continue;
-            }
-
-            for(let i = 0; i < chunks.length; i++) {
-                const cd = chunks[i];
-                client.queue.push(cd);
-            }
-
-            processQueueItem(client);
+            queueChunks(server.clients[cid], chunks);
         }
+    } else if(server.isLocal) {
+        queueChunks(server.clients[to], chunks);
     } else {
-        let sendTo = null;
-        let sendServer = server;
+        queueChunks(server, chunks);
+    }
+}
 
-        if(!server.isLocal) {
-            sendTo = server.dataChannel;
-        } else {
-            const hold = server.clients[to];
+function hasOpenTransport(target) {
+    if(!target) {
+        return false;
+    }
 
-            if(hold) {
-                sendServer = hold;
-                sendTo = hold.dataChannel;
-            }
-        }
+    if(target.socket) {
+        return target.socket.connected === true;
+    }
 
-        if(sendTo) {
+    return !!target.dataChannel;
+}
 
-            for(let i = 0; i < chunks.length; i++) {
-                const cd = chunks[i];
-                sendServer.queue.push(cd);
+function queueChunks(target, chunks) {
+    if(!target || !chunks || chunks.length === 0 || !hasOpenTransport(target)) {
+        return;
+    }
 
-            }
+    if(!target.queue) {
+        target.queue = [];
+    }
 
-            processQueueItem(sendServer);
-        }
+    for(let i = 0; i < chunks.length; i++) {
+        target.queue.push(chunks[i]);
+    }
+
+    processQueueItem(target);
+}
+
+function scheduleQueueDrain(client, delay = 0) {
+    if(client.drainScheduled) {
+        return;
+    }
+
+    client.drainScheduled = true;
+
+    const run = function() {
+        client.drainScheduled = false;
+        processQueueItem(client);
+    };
+
+    if(delay === 0 && typeof globalThis.requestIdleCallback === "function") {
+        globalThis.requestIdleCallback(run);
+    } else {
+        setTimeout(run, delay);
     }
 }
 
 export function processQueueItem(client) {
-    if(!client.dataChannel || !client.queue || client.queue.length == 0) {
+    if(!client || !client.queue || client.queue.length === 0) {
+        return;
+    }
+
+    if(client.socket) {
+        if(client.socket.connected !== true) {
+            return;
+        }
+
+        const nextMsg = client.queue.shift();
+
+        try {
+            client.socket.emit(SIO_EVENT, nextMsg);
+        } catch(ex) {
+            console.error(ex);
+            return;
+        }
+
+        if(client.queue.length > 0) {
+            scheduleQueueDrain(client, 0);
+        }
+
+        return;
+    }
+
+    if(!client.dataChannel) {
         return;
     }
 
     if(client.dataChannel.bufferedAmount > QUEUE_THRESH) {
-        if("requestIdleCallback" in window) {
-            requestIdleCallback(function() {
-                processQueueItem(client);
-            });
-        } else {
-            setTimeout(function() {
-                processQueueItem(client);
-            }, 50);
-        }
-
+        scheduleQueueDrain(client, 50);
         return;
     }
 
@@ -110,13 +141,7 @@ export function processQueueItem(client) {
 
     client.dataChannel.send(nextMsg);
 
-    if("requestIdleCallback" in window) {
-        requestIdleCallback(function() {
-            processQueueItem(client);
-        });
-    } else {
-        setTimeout(function() {
-            processQueueItem(client);
-        }, 0);
+    if(client.queue.length > 0) {
+        scheduleQueueDrain(client, 0);
     }
 }

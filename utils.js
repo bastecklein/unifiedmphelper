@@ -99,3 +99,38 @@ export function wrapMessageWithHeader(buffer, type) {
     combined.set(new Uint8Array(buffer), 5);
     return combined.buffer;
 }
+
+export function normalizeEndpoints(value) {
+    const list = Array.isArray(value) ? value : (typeof value === "string" ? [value] : []);
+    const result = [];
+
+    for(let i = 0; i < list.length; i++) {
+        const item = list[i];
+
+        if(typeof item !== "string") {
+            continue;
+        }
+
+        const trimmed = item.trim();
+
+        if(trimmed.length > 0 && result.indexOf(trimmed) === -1) {
+            result.push(trimmed);
+        }
+    }
+
+    return result;
+}
+
+export function getSocketIOEndpoints(data) {
+    if(!data) {
+        return [];
+    }
+
+    let source = data.sio;
+
+    if(source === undefined && data.ep) {
+        source = data.ep.sio;
+    }
+
+    return normalizeEndpoints(source);
+}

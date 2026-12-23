@@ -1,16 +1,16 @@
 import { guid } from "common-helpers";
 import { io } from "socket.io-client";
 import { CONFIG } from "./config.js";
-import { bufferReviver } from "./utils.js";
 import { processQueueItem } from "./messaging.js";
 import { clearMissedReportTimeout, shutDownRemoteClient, postLobbyMessage } from "./commons.js";
-import { RemoteServer } from "./remote.js";
+import { RemoteServer, connectToServerAddress } from "./remote.js";
 import { LocalServer } from "./local.js";
 import { getIceServers } from "./ice.js";
+import { getSocketIOEndpoints } from "./utils.js";
+import { onMessageFromRtc } from "./protocol.js";
 
 const {
-    MINUTE,
-    MESSAGE_TYPES
+    MINUTE
 } = CONFIG;
 
 let wacUtils = null;
@@ -72,6 +72,17 @@ export class GameLobby {
 
     joinServer(id, listener) {
         return joinServer(this, id, listener);
+    }
+
+    joinServerAddress(endpoint, listener, options = {}) {
+        const connectOptions = Object.assign({ clientId: this.id }, options);
+        const server = connectToServerAddress(endpoint, listener, connectOptions);
+
+        if(server) {
+            this.remoteServers[server.id] = server;
+        }
+
+        return server;
     }
 
     close() {
@@ -462,6 +473,7 @@ function onRemoteServerInfo(lobby, data) {
     }
 
     server.reportedData = data;
+    server.sioEndpoints = getSocketIOEndpoints(data);
 
     server.lastReport = new Date().getTime();
 
@@ -764,158 +776,5 @@ async function onClientIce(lobby, serverId, remoteClient, ice) {
         await client.rtc.addIceCandidate(ice);
     } catch(ex) {
         console.error(ex);
-    }
-}
-
-async function normalizeRtcChunk(chunk) {
-    if(chunk instanceof ArrayBuffer) {
-        return chunk;
-    }
-
-    if(typeof Blob !== "undefined" && chunk instanceof Blob) {
-        return await chunk.arrayBuffer();
-    }
-
-    if(ArrayBuffer.isView(chunk)) {
-        return chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength);
-    }
-
-    return null;
-}
-
-async function onMessageFromRtc(server, from, chunk) {
-    const normalizedChunk = await normalizeRtcChunk(chunk);
-
-    if(!(normalizedChunk instanceof ArrayBuffer)) {
-        console.warn("Received data is not an ArrayBuffer. Ignoring:", chunk);
-        return;
-    }
-    
-    if(!server || !server.listener) {
-        return;
-    }
-
-    // Create or update the buffer for this sender.
-    if (!server.incomingBuffers[from]) {
-        server.incomingBuffers[from] = { buffer: [], totalLength: null, currentLength: 0, type: null };
-    }
-
-    const senderBuffer = server.incomingBuffers[from];
-
-    // If this is the first chunk, extract type and total length.
-    if (senderBuffer.totalLength === null) {
-        const view = new DataView(normalizedChunk);
-        senderBuffer.type = view.getUint8(0); // 0 for JSON/string, 1 for ArrayBuffer
-        senderBuffer.totalLength = view.getUint32(1);
-        // Add payload starting from byte 5.
-        senderBuffer.buffer.push(normalizedChunk.slice(5));
-        senderBuffer.currentLength += normalizedChunk.byteLength - 5;
-    } else {
-        senderBuffer.buffer.push(normalizedChunk);
-        senderBuffer.currentLength += normalizedChunk.byteLength;
-    }
-
-    // Reassemble if we've received enough data.
-    if (senderBuffer.totalLength !== null && senderBuffer.currentLength >= senderBuffer.totalLength) {
-        const fullBuffer = new Uint8Array(senderBuffer.totalLength);
-        let offset = 0;
-        for (const part of senderBuffer.buffer) {
-            fullBuffer.set(new Uint8Array(part), offset);
-            offset += part.byteLength;
-        }
-        
-        // Process based on type.
-        if (senderBuffer.type == MESSAGE_TYPES.STRING || senderBuffer.type == MESSAGE_TYPES.OBJECT) {
-            // For JSON/string messages.
-            const decoder = new TextDecoder();
-            const jsonString = decoder.decode(fullBuffer);
-
-            if(senderBuffer.type == MESSAGE_TYPES.OBJECT) {
-                // If it's an object, decode it.
-                try {
-                    const obj = JSON.parse(jsonString, bufferReviver);
-                    handleDecodedMessage(server, from, obj);
-                } catch(e) {
-                    console.error("Error decoding message:", e);
-                }
-            } else {
-                // If it's a string, handle it directly.
-                handleDecodedMessage(server, from, jsonString);
-            }
-        } else if (senderBuffer.type === MESSAGE_TYPES.ARRAY_BUFFER) {
-            // For raw ArrayBuffer messages.
-            handleDecodedMessage(server, from, fullBuffer.buffer);
-        }
-        delete server.incomingBuffers[from];
-    }
-}
-
-function handleDecodedMessage(server, from, message) {
-    if(server.isLocal) {
-        if(message == "rj") {
-            if(server.listener) {
-                server.listener("joinRequest", from);
-            }
-
-            return;
-        }
-
-        if(message == "c.dc.sd") {
-            const client = server.clients[from];
-
-            if(client) {
-                shutDownRemoteClient(client.rtc);
-                delete server.clients[from];
-
-                if(server.listener) {
-                    server.listener("clientDisconnected", from);
-                }
-            }
-
-            return;
-        }
-
-        if(message == "s.a.po") {
-            const client = server.clients[from];
-
-            if(client) {
-                const now = new Date().getTime();
-
-                client.curPing = now - client.lastPing;
-                client.missedPings = 0;
-
-                if(server.listener) {
-                    server.listener("clientPingUpdate", {
-                        c: from, 
-                        p: client.curPing
-                    });
-                }
-            }
-
-            return;
-        }
-    } else {
-        if(message == "aj") {
-            server.status = "idle";
-
-            if(server.listener) {
-                server.listener("joinApproved", from);
-            }
-
-            return;
-        }
-
-        if(message == "s.a.pi") {
-            server.sendMessage("s.a.po");
-            return;
-        }
-    }
-
-    if(server.listener) {
-        server.listener("message", {
-            gameId: server.id, 
-            remoteId: from, 
-            message: message
-        });
     }
 }

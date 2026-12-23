@@ -26,6 +26,11 @@
         "url": "https://github.com/bastecklein/unifiedmphelper"
     },
     "main": "unifiedmphelper.js",
+    "exports": {
+        ".": "./unifiedmphelper.js",
+        "./server": "./server.js",
+        "./*": "./*"
+    },
     "scripts": {
         "lint": "eslint .",
         "test": "node --test"
@@ -33,6 +38,7 @@
     "config": {},
     "dependencies": {
         "common-helpers": "https://github.com/bastecklein/common-helpers",
+        "socket.io": "^4.8.4",
         "socket.io-client": "*"
     },
     "devDependencies": {
