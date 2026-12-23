@@ -81,7 +81,12 @@ export class SocketIOServer {
         this.endpoints = normalizeEndpoints(this.endpoint);
 
         const ioOptions = Object.assign({
-            serveClient: false
+            serveClient: false,
+            cors: {
+                origin: true,
+                methods: ["GET", "POST"],
+                credentials: false
+            }
         }, this.options.ioOptions || {});
 
         this.io = new SocketIOServerIO(this.httpServer, ioOptions);

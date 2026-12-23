@@ -199,6 +199,35 @@ test("SocketIOServer autoApprove accepts clients without a joinRequest", async f
     }
 });
 
+test("SocketIOServer allows cross-origin browser polling requests by default", async function() {
+    const ioServer = new SocketIOServer({
+        id: "cors-server",
+        host: "127.0.0.1",
+        port: 0,
+        autoApprove: true,
+        pingInterval: 0
+    });
+
+    await ioServer.start();
+
+    try {
+        const origin = "https://example.test";
+        const url = ioServer.endpoint.replace(/^ws/, "http") + "/socket.io/?EIO=4&transport=polling";
+        const response = await fetch(url, {
+            headers: {
+                Origin: origin
+            }
+        });
+        const body = await response.text();
+
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("access-control-allow-origin"), origin);
+        assert.ok(body.startsWith("0{"));
+    } finally {
+        await ioServer.close();
+    }
+});
+
 test("SocketIOServer pings clients and times out silent ones", async function() {
     const serverEvents = createEventCollector();
     const ioServer = new SocketIOServer({
